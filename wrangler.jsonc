@@ -1,0 +1,18 @@
+{
+  "name": "lernkarten",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-06-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "lernkarten",
+      "database_id": "db582ca9-48f2-4e99-aa00-6871df0e129e"
+    }
+  ],
+  "observability": { "enabled": true }
+}
