@@ -149,6 +149,16 @@ async function handleSync(request, env) {
     st.examT = num(m.examT);
   }
 
+  st.exams = st.exams && typeof st.exams === 'object' ? st.exams : {};
+  const inEx = m.exams && typeof m.exams === 'object' ? m.exams : {};
+  for (const sid of Object.keys(inEx).slice(0, 50)) {
+    if (!/^[A-Za-z0-9_-]{1,30}$/.test(sid)) continue;
+    const e = inEx[sid] || {};
+    const d = typeof e.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.d) ? e.d : '';
+    const et = num(e.t);
+    if (!st.exams[sid] || et > num(st.exams[sid].t)) st.exams[sid] = { d, t: et };
+  }
+
   const hist = [...(st.hist || [])];
   const seen = new Set(hist.map((h) => h.t));
   for (const h of (Array.isArray(m.hist) ? m.hist : []).slice(0, 50)) {
@@ -180,7 +190,7 @@ async function handleSync(request, env) {
   const all = await env.DB.prepare('SELECT id,i,r,l,due,f,t FROM cards').all();
   const cards = {};
   for (const r of all.results) cards[r.id] = { i: r.i, r: r.r, l: r.l, due: r.due, f: r.f, t: r.t };
-  return json({ cards, exam: st.exam, examT: st.examT, resetT: st.resetT, hist: st.hist });
+  return json({ cards, exam: st.exam || '', examT: st.examT || 0, exams: st.exams, resetT: st.resetT, hist: st.hist });
 }
 
 export default {
