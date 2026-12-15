@@ -71,6 +71,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:16px}
 .q{font-family:var(--font-head);font-size:1.25rem;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
 .blank{display:inline-block;min-width:5.5em;border-bottom:2px solid var(--accent);margin:0 2px;vertical-align:baseline}
+.dgs{display:flex;flex-direction:column;gap:12px}
+.dgw{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto}
+.dgt{font-size:.75rem;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+.dg,.dg ul{list-style:none;margin:0;padding:0}
+.dg ul{margin-left:8px;padding-left:12px;border-left:2px solid var(--line)}
+.dg li{margin:6px 0;position:relative}
+.dg ul>li::before{content:"";position:absolute;left:-12px;top:16px;width:10px;border-top:2px solid var(--line)}
+.dn{display:inline-block;max-width:100%;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:.9rem;line-height:1.35;overflow-wrap:break-word;hyphens:auto}
+.dn small{color:var(--mute);margin-right:4px;font-size:.78rem}
+.dn.anc{background:transparent;color:var(--mute);border-style:dashed}
+.dn.hid{border:2px dashed var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600;min-width:5.5em;text-align:center}
+.dn.mk{border:2px solid var(--accent);box-shadow:0 0 0 3px var(--accent-soft);font-weight:600}
+.dn.rev{background:var(--good-soft);border-color:var(--good);font-weight:600}
 .tree{font-family:var(--font-mono);font-size:.82rem;line-height:1.5;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;white-space:pre;margin:0}
 textarea{width:100%;min-height:76px;resize:vertical;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
 .ans{border-left:4px solid var(--good);background:var(--good-soft);border-radius:0 10px 10px 0;padding:12px 14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
@@ -112,16 +125,17 @@ nav button[aria-current="page"]{background:var(--accent-soft);color:var(--accent
 <script>
 /* ===== Karten (aus /sets/*.js) ===== */
 var DIFF={1:'Leicht',2:'Mittel',3:'Schwer'};
-var TOPICS=[],CARDS=[],BYID={},TNAME={};
+var TOPICS=[],CARDS=[],BYID={},TNAME={},DIAGS={};
 var MULTI=(window.SETS||[]).length>1;
 var SUBJ='';try{SUBJ=localStorage.getItem('lernkarten-subj')||'';}catch(e){}
 if(!(window.SETS||[]).some(function(x){return x.id===SUBJ;}))SUBJ='';
 if(!MULTI&&(window.SETS||[]).length===1)SUBJ=window.SETS[0].id;
 function CUR(){return SUBJ?CARDS.filter(function(c){return c.sid===SUBJ;}):CARDS;}
 (window.SETS||[]).forEach(function(st){
+  Object.keys(st.diagrams||{}).forEach(function(k){DIAGS[st.id+'/'+k]=st.diagrams[k];});
   st.topics.forEach(function(t){var k=st.id+'/'+t.k;TOPICS.push({k:k,n:t.n,set:st.name,sid:st.id});TNAME[k]=t.n;});
   st.raw.forEach(function(r){
-    var c={id:st.id+':'+r[0],y:st.id+'/'+r[1],s:r[2],k:r[3],d:r[4],q:r[5],a:r[6],z:r[7]||'',x:r[8]?1:0,set:st.name,sid:st.id};
+    var c={id:st.id+':'+r[0],y:st.id+'/'+r[1],s:r[2],k:r[3],d:r[4],q:r[5],a:r[6],z:r[7]||'',x:r[8]?1:0,dg:r[9]||null,set:st.name,sid:st.id};
     CARDS.push(c);BYID[c.id]=c;
   });
 });
@@ -358,6 +372,34 @@ function vPlan(){
   h+='</tbody></table></div><p class="muted small">Blau: neue Karten. Grün: Wiederholungen (fällige plus geschätzte). Am Vortag lohnt sich ein Durchgang im Prüfungsmodus.</p></div></div>';
   return h;
 }
+/* ===== Schaubilder (Typ dia) ===== */
+function dgFind(n,id,path){path=path||[];if(n.id===id)return path.concat([n]);for(var i=0;i<(n.c||[]).length;i++){var f=dgFind(n.c[i],id,path.concat([n]));if(f)return f;}return null;}
+function dgNode(n,sp,reveal,lvl,maxL,anc){
+  var hid=(sp.hide||[]).indexOf(n.id)>=0,mk=(sp.mark||[]).indexOf(n.id)>=0;
+  var cls='dn'+(anc?' anc':'');
+  var txt=esc(n.t);
+  if(hid){if(reveal)cls+=' rev';else{cls+=' hid';txt='?';}}
+  if(mk&&!anc)cls+=' mk';
+  var pre=n.p?'<small>'+esc(n.p)+'</small>':'';
+  var h='<li><span class="'+cls+'">'+pre+txt+'</span>';
+  if(!anc&&n.c&&n.c.length&&(maxL==null||lvl<maxL)){
+    h+='<ul>'+n.c.map(function(c){return dgNode(c,sp,reveal,lvl+1,maxL,false);}).join('')+'</ul>';
+  }
+  return h+'</li>';
+}
+function dgOne(c,sp,reveal){
+  var d=DIAGS[c.sid+'/'+sp.d];if(!d)return '';
+  var root=d.root,anc=[];
+  if(sp.focus){var path=dgFind(root,sp.focus);if(path){anc=path.slice(0,-1);root=path[path.length-1];}}
+  var inner=dgNode(root,sp,reveal,0,sp.depth==null?null:sp.depth,false);
+  anc.slice().reverse().forEach(function(a){inner='<li><span class="dn anc">'+esc(a.t)+'</span><ul>'+inner+'</ul></li>';});
+  return '<div class="dgw"><p class="dgt">Schaubild: '+esc(d.title)+'</p><ul class="dg">'+inner+'</ul></div>';
+}
+function dgHTML(c,reveal){
+  var sp=c.dg;if(!sp)return '';
+  var arr=Array.isArray(sp)?sp:[sp];
+  return '<div class="dgs">'+arr.map(function(x){return dgOne(c,x,reveal);}).join('')+'</div>';
+}
 function cardHTML(c,opts){
   var q=c.q,tree='';
   if(c.k==='img'){var p=q.split('||');q=p[0];tree=p[1]||'';}
@@ -369,6 +411,7 @@ function cardHTML(c,opts){
   }
   h+='<div class="q">'+qh+'</div>';
   if(tree)h+='<pre class="tree">'+esc(tree)+'</pre>';
+  if(c.k==='dia')h+=dgHTML(c,!!opts.reveal);
   return h;
 }
 function ansHTML(c,showZ){
@@ -389,7 +432,7 @@ function vLernen(){
   var c=BYID[TR.cur];
   var pct=TR.total?Math.round(100*TR.done/TR.total):0;
   h+='<div class="row small muted"><span class="grow">Noch '+(TR.queue.length+1)+' in dieser Runde</span><span>'+TR.done+' erledigt</span></div><div class="bar"><i style="width:'+pct+'%"></i></div>';
-  h+='<div class="card">'+cardHTML(c,{tags:true});
+  h+='<div class="card">'+cardHTML(c,{tags:true,reveal:TR.shown});
   if(!TR.shown){
     h+='<textarea id="mine" placeholder="Deine Antwort (optional, tippen oder nur denken)" aria-label="Deine Antwort">'+esc(TR.mine)+'</textarea>'+
        '<button type="button" class="btn primary" data-act="show">Antwort zeigen</button>';
@@ -428,7 +471,7 @@ function vPruefung(){
   if(EX.idx>=EX.ids.length)return h+examResult()+'</div>';
   var c=BYID[EX.ids[EX.idx]];
   h+='<div class="row small muted"><span class="grow">Frage '+(EX.idx+1)+' von '+EX.ids.length+'</span></div><div class="bar"><i style="width:'+Math.round(100*EX.idx/EX.ids.length)+'%"></i></div>';
-  h+='<div class="card">'+cardHTML(c,{tags:false});
+  h+='<div class="card">'+cardHTML(c,{tags:false,reveal:EX.shown});
   if(!EX.shown){
     h+='<textarea id="mine" placeholder="Deine Antwort" aria-label="Deine Antwort">'+esc(EX.mine)+'</textarea><button type="button" class="btn primary" data-act="exshow">Antwort zeigen</button>';
   }else{
